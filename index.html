@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ตรวจสอบค่าจอดรถ - Charoen Krung</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #0d6efd; --bg: #f8f9fa; }
+        body { font-family: 'Sarabun', sans-serif; background-color: var(--bg); display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+        .card-box { width: 100%; max-width: 450px; padding: 35px; border-radius: 20px; background: white; box-shadow: 0 10px 30px rgba(0,0,0,0.08); }
+        .search-box { text-align: center; }
+        .result-box { display: none; }
+        .fee-amount { font-size: 3.5rem; font-weight: 800; color: #dc3545; line-height: 1; }
+        .status-badge { font-size: 0.85rem; padding: 6px 15px; border-radius: 50px; font-weight: 600; }
+        .status-member { background-color: #d1e7dd; color: #0f5132; }
+        .status-vip { background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .status-normal { background-color: #f1f3f5; color: #495057; }
+        .detail-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px dashed #eee; }
+    </style>
+</head>
+<body>
+    <div class="card-box">
+        <div class="text-center mb-4"><img src="https://img2.pic.in.th/54efe3a2-1f49-4c73-a5ca-b22ef056efa1.png" alt="Logo" style="width: 140px;"></div>
+        <div id="searchArea" class="search-box">
+            <h5 class="mb-4 fw-bold">ตรวจสอบค่าจอดรถยนต์</h5>
+            <form onsubmit="event.preventDefault(); searchCarRecord();">
+                <input type="text" id="plateInput" class="form-control form-control-lg text-center mb-4 shadow-sm" placeholder="กข 1234" required autofocus style="font-size: 1.5rem;">
+                <button type="submit" id="btnSearch" class="btn btn-primary w-100 btn-lg shadow fw-bold">ค้นหาข้อมูล</button>
+            </form>
+        </div>
+        <div id="resultBox" class="result-box">
+            <div class="text-center mb-4"><h2 id="rPlate" class="fw-bold text-dark mb-2"></h2><span id="rType" class="badge status-badge"></span></div>
+            <div class="bg-light p-3 rounded-4 mb-4">
+                <div class="detail-row"><span class="text-muted">เวลาเข้า</span><span id="rEntry" class="fw-bold"></span></div>
+                <div class="detail-row"><span class="text-muted">เลขห้อง</span><span id="rRoom" class="fw-bold"></span></div>
+            </div>
+            <div class="text-center">
+                <small class="text-muted d-block mb-1">ยอดชำระทั้งสิ้น</small>
+                <div id="rFee" class="fee-amount">0</div>
+                <div class="text-muted fw-bold">THB</div>
+            </div>
+            <div id="qrArea" class="text-center mt-4 p-3 bg-light rounded-3" style="display:none;">
+                <img id="qrImage" src="" alt="QR" style="width: 200px; border-radius: 10px;">
+                <p class="small fw-bold mt-2 mb-0 text-primary">สแกนจ่ายผ่านแอปธนาคาร</p>
+            </div>
+            <button onclick="location.reload()" class="btn btn-outline-secondary w-100 mt-4 rounded-pill">ตรวจสอบคันอื่น</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbwXmm75vM7CNvFyuPQKBE_0Bdc1uDzh13Anp2CnQcwxEdhGmKiBHA-YhXLP8a0GV42mUQ/exec";
+        const PROMPTPAY_ID = "0830865176";
+
+        async function searchCarRecord() {
+            const plate = document.getElementById('plateInput').value.replace(/\s+/g, '').toUpperCase().trim();
+            if(!plate) return;
+            Swal.fire({ title: 'กำลังค้นหา...', didOpen: () => Swal.showLoading() });
+            try {
+                const response = await fetch(API_URL, { method: "POST", body: JSON.stringify({ action: "searchCar", payload: { plate: plate } }) });
+                const res = await response.json(); Swal.close();
+                if (res.status === "success" && res.data.found) { showResult(res.data); } 
+                else { Swal.fire('ไม่พบรถในระบบ', 'ไม่พบรถที่กำลังจอดอยู่ หรือแจ้งออกไปแล้ว', 'info'); }
+            } catch (e) { Swal.fire('Error', 'เชื่อมต่อระบบไม่ได้', 'error'); }
+        }
+
+        function showResult(result) {
+            const data = result.data; const fee = result.fee;
+            document.getElementById('searchArea').style.display = 'none';
+            document.getElementById('resultBox').style.display = 'block';
+            document.getElementById('rPlate').innerText = data.plate;
+            document.getElementById('rEntry').innerText = data.entry;
+            document.getElementById('rRoom').innerText = data.room || '-';
+            const typeEl = document.getElementById('rType'); typeEl.innerText = data.type;
+            const feeEl = document.getElementById('rFee'); feeEl.innerText = fee.toLocaleString();
+
+            if (data.type === 'รายเดือน') { typeEl.className = 'badge status-badge status-member'; feeEl.innerText = '0'; }
+            else if (data.type === 'VIP') { typeEl.className = 'badge status-badge status-vip'; feeEl.innerText = '0'; }
+            else { 
+                typeEl.className = 'badge status-badge status-normal';
+                if (fee > 0) { document.getElementById('qrImage').src = `https://promptpay.io/${PROMPTPAY_ID}/${fee}.png`; document.getElementById('qrArea').style.display = 'block'; }
+            }
+        }
+    </script>
+</body>
+</html>
